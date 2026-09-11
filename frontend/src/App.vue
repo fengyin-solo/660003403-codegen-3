@@ -42,6 +42,7 @@
           </div>
         </div>
       </div>
+      <EvolutionPlayer />
       <div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
         <h3 class="text-sm font-bold text-slate-400 mb-3">同源词对照表</h3>
         <div class="flex gap-2 mb-3">
@@ -85,9 +86,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import * as d3 from 'd3'
 import { useEtymologyStore, LANGUAGE_FAMILIES } from './store/etymology'
+import EvolutionPlayer from './components/EvolutionPlayer.vue'
 
 const store = useEtymologyStore()
 const svgRef = ref<SVGSVGElement | null>(null)
@@ -109,7 +111,8 @@ function drawGraph() {
   svg.call(d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.2, 3]).on('zoom', (e) => g.attr('transform', e.transform)) as any)
   const link = g.append('g').selectAll('line').data(links).join('line')
     .attr('stroke', '#475569').attr('stroke-width', 1).attr('opacity', 0.5)
-  const node = g.append('g').selectAll('g').data(nodes).join('g')
+  const node = g.append('g').selectAll('g.wnode').data(nodes).join('g')
+    .attr('class', 'wnode')
     .call(d3.drag<any, any>()
       .on('start', (e, d: any) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y })
       .on('drag', (e, d: any) => { d.fx = e.x; d.fy = e.y })
@@ -129,5 +132,34 @@ function drawGraph() {
   })
 }
 
+/** 发音演化剧场联动：高亮当前读音断面对应的图谱节点 */
+watch(() => store.activeEvolutionNodeId, (id: string | null) => {
+  if (!svgRef.value) return
+  const svg = d3.select(svgRef.value)
+  const groups = svg.selectAll<SVGGElement, any>('g.wnode')
+  groups.select('circle')
+    .classed('evo-active', (d: any) => d.id === id)
+    .attr('r', (d: any) => {
+      const base = d.language === 'Proto-IE' ? 12 : 7
+      return d.id === id ? base + 5 : base
+    })
+    .attr('stroke', (d: any) => d.id === id ? '#fbbf24' : '#1e293b')
+    .attr('stroke-width', (d: any) => d.id === id ? 3 : 1.5)
+  // 高亮节点置顶，避免被相邻节点遮挡
+  groups.each(function (d: any) {
+    if (d.id === id) (this as SVGGElement).parentElement?.appendChild(this as SVGGElement)
+  })
+})
+
 onMounted(() => { setTimeout(drawGraph, 100) })
 </script>
+
+<style scoped>
+:deep(.evo-active) {
+  animation: evo-pulse 1.2s ease-in-out infinite;
+}
+@keyframes evo-pulse {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(251, 191, 36, 0.7)); }
+  50% { filter: drop-shadow(0 0 9px rgba(251, 191, 36, 1)); }
+}
+</style>
